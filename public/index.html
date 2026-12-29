@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>萌物温泉大乱斗：噜噜 · 噜妹 · 奶娃 · Loopy</title>
   <style>
     :root {
@@ -27,6 +27,7 @@
       color: var(--text);
       font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", system-ui, -apple-system, sans-serif;
       overflow-x: hidden;
+      overscroll-behavior: none;
     }
 
     .app-shell {
@@ -299,11 +300,13 @@
       position: absolute;
       inset: 0;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: center;
-      padding: 14px;
-      background: rgba(16, 11, 8, 0.70);
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      background: rgba(16, 11, 8, 0.72);
       backdrop-filter: blur(7px);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
       z-index: 20;
     }
 
@@ -311,8 +314,7 @@
 
     .menu-card {
       width: min(860px, 100%);
-      max-height: 100%;
-      overflow-y: auto;
+      margin: auto 0;
       background: linear-gradient(180deg, rgba(44, 31, 24, 0.96), rgba(24, 17, 13, 0.98));
       border: 1px solid rgba(255, 222, 184, 0.28);
       border-radius: 24px;
@@ -606,11 +608,66 @@
     .stat-lbl { font-size: 11px; color: var(--sub); margin-top: 2px; }
     .modal-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
+    /* Mobile & Tablet Full-Viewport Immersion (Portrait + Landscape) */
+    @media (max-width: 960px), (max-height: 560px) {
+      html, body { height: 100%; overflow: hidden; }
+      .app-shell {
+        max-width: none;
+        width: 100vw;
+        height: 100vh;
+        height: 100dvh;
+        padding: 0;
+        gap: 0;
+      }
+      .stage-wrap {
+        width: 100%;
+        height: 100%;
+        aspect-ratio: auto;
+        min-height: 0;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+      }
+      .stage-top-tools {
+        top: max(8px, env(safe-area-inset-top));
+        right: max(8px, env(safe-area-inset-right));
+        gap: 4px;
+      }
+      .icon-btn {
+        font-size: 11px;
+        padding: 5px 8px;
+        gap: 3px;
+      }
+      .kill-feed {
+        top: calc(max(8px, env(safe-area-inset-top)) + 36px);
+        right: max(8px, env(safe-area-inset-right));
+      }
+      .kill-pill { font-size: 10.5px; padding: 3px 9px; }
+      .hud-controls {
+        left: max(10px, env(safe-area-inset-left));
+        right: max(10px, env(safe-area-inset-right));
+        bottom: max(10px, env(safe-area-inset-bottom));
+      }
+      .menu-card {
+        border-radius: 18px;
+        padding: 12px 14px;
+      }
+    }
+
     @media (max-width: 760px) {
-      .hero-grid { grid-template-columns: repeat(2, 1fr); }
+      .hero-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
       .skill-strip { grid-template-columns: 1fr; }
-      .joystick-zone { transform: scale(0.86); transform-origin: bottom left; }
-      .skills-arc { transform: scale(0.84); transform-origin: bottom right; }
+      .joystick-zone { transform: scale(0.84); transform-origin: bottom left; }
+      .skills-arc { transform: scale(0.82); transform-origin: bottom right; }
+      .menu-header h1 { font-size: 18px; }
+    }
+
+    @media (max-height: 560px) and (orientation: landscape) {
+      .hero-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+      .skill-strip { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+      .joystick-zone { transform: scale(0.76); transform-origin: bottom left; }
+      .skills-arc { transform: scale(0.74); transform-origin: bottom right; }
+      .menu-card { padding: 10px 14px; }
     }
   </style>
 </head>
@@ -621,6 +678,7 @@
 
       <!-- Floating Top-Right Tools -->
       <div class="stage-top-tools">
+        <button id="btnFullscreen" class="icon-btn" type="button">⛶ 全屏</button>
         <button id="btnSound" class="icon-btn" type="button">🔊 音效</button>
         <button id="btnPause" class="icon-btn" type="button">⏸ 暂停</button>
         <button id="btnMenu" class="icon-btn" type="button">🏠 选人</button>
@@ -763,19 +821,20 @@
       'use strict';
 
       // --- Huge Expanded Circular Arena World (2.6x wider walkable space with smooth follow camera!) ---
-      const VIEW_W = 1280;
-      const VIEW_H = 720;
-      const WORLD_W = VIEW_W;
-      const WORLD_H = VIEW_H;
+      const WORLD_W = 1280;
+      const WORLD_H = 720;
+      let VIEW_W = 1280;
+      let VIEW_H = 720;
       const SIEGE_W = 3200;
       const SIEGE_H = 1800;
-      const getWorldW = () => (config.gameMode === 'siege' ? SIEGE_W : VIEW_W);
-      const getWorldH = () => (config.gameMode === 'siege' ? SIEGE_H : VIEW_H);
+      const getWorldW = () => (config.gameMode === 'siege' ? SIEGE_W : WORLD_W);
+      const getWorldH = () => (config.gameMode === 'siege' ? SIEGE_H : WORLD_H);
+      const clampCamAxis = (val, worldSize, viewSize) => (worldSize <= viewSize ? (worldSize - viewSize) / 2 : Math.max(0, Math.min(worldSize - viewSize, val)));
       const ARENA_ZOOM = 1.26;
-      const ARENA_CX = VIEW_W * 0.50;
-      const ARENA_CY = VIEW_H * 0.50;
-      const ARENA_RX = VIEW_W * 0.258 * ARENA_ZOOM; // ~416px horizontal radius (832px wide, full screen!)
-      const ARENA_RY = VIEW_H * 0.368 * ARENA_ZOOM; // ~334px vertical radius (668px tall, full screen!)
+      const ARENA_CX = WORLD_W * 0.50;
+      const ARENA_CY = WORLD_H * 0.50;
+      const ARENA_RX = WORLD_W * 0.258 * ARENA_ZOOM; // ~416px horizontal radius (832px wide, full screen!)
+      const ARENA_RY = WORLD_H * 0.368 * ARENA_ZOOM; // ~334px vertical radius (668px tall, full screen!)
 
       // --- DOM ---
       const canvas = document.getElementById('gameCanvas');
@@ -1333,8 +1392,8 @@
         icoS3.textContent = sk.s3.ico; lblS3.textContent = sk.s3.short;
 
         const myF = fighters.find(f => f.spec.id === config.hero) || fighters[0];
-        camX = clamp(myF.x - VIEW_W / 2, 0, getWorldW() - VIEW_W);
-        camY = clamp(myF.y - VIEW_H / 2, 0, getWorldH() - VIEW_H);
+        camX = clampCamAxis(myF.x - VIEW_W / 2, getWorldW(), VIEW_W);
+        camY = clampCamAxis(myF.y - VIEW_H / 2, getWorldH(), VIEW_H);
 
         state = 'intro';
         if (config.gameMode === 'siege') {
@@ -2409,8 +2468,8 @@
         // Smooth camera tracking player (or alive champion)
         const camTarget = fighters[0] && !fighters[0].dead ? fighters[0] : (fighters.find(f => !f.dead) || fighters[0]);
         if (camTarget) {
-          const tx = clamp(camTarget.x - VIEW_W / 2, 0, getWorldW() - VIEW_W);
-          const ty = clamp(camTarget.y - VIEW_H / 2, 0, getWorldH() - VIEW_H);
+          const tx = clampCamAxis(camTarget.x - VIEW_W / 2, getWorldW(), VIEW_W);
+          const ty = clampCamAxis(camTarget.y - VIEW_H / 2, getWorldH(), VIEW_H);
           camX += (tx - camX) * Math.min(1, dt * 7.5);
           camY += (ty - camY) * Math.min(1, dt * 7.5);
         }
@@ -2604,10 +2663,15 @@
         if (state === 'menu') return;
 
         ctx.save();
-        let rosterStartX = 16;
+        const isPortraitHud = VIEW_W < 920;
+        let rosterStartX = isPortraitHud ? 12 : 16;
+        let rosterY = isPortraitHud ? 88 : 38;
         if (config.gameMode === 'siege') {
           // Honor-of-Kings-style Top-Left Siege Mini-Map!
-          const mx = 14, my = 14, mw = 176, mh = 99;
+          const mx = isPortraitHud ? 12 : 14;
+          const my = isPortraitHud ? 62 : 14;
+          const mw = isPortraitHud ? 154 : 176;
+          const mh = isPortraitHud ? 87 : 99;
           ctx.save();
           ctx.fillStyle = 'rgba(18, 12, 10, 0.85)';
           ctx.strokeStyle = 'rgba(255, 214, 160, 0.58)';
@@ -2649,42 +2713,49 @@
           ctx.strokeRect(mx + (camX / SIEGE_W) * mw, my + (camY / SIEGE_H) * mh, (VIEW_W / SIEGE_W) * mw, (VIEW_H / SIEGE_H) * mh);
           ctx.restore();
           ctx.restore();
-          rosterStartX = mx + mw + 12;
+          rosterStartX = mx + mw + 10;
+          if (isPortraitHud) rosterY = my + 28;
         }
         // Top-Left Fighter Roster Strip
+        const rStep = isPortraitHud ? 46 : 54;
+        const rW = isPortraitHud ? 40 : 46;
+        const rH = isPortraitHud ? 48 : 54;
+        const rAv = isPortraitHud ? 30 : 36;
         fighters.forEach((f, idx) => {
-          const cx = rosterStartX + idx * 54;
-          const cy = 38;
+          const cx = rosterStartX + idx * rStep;
+          const cy = rosterY;
           ctx.save();
           ctx.fillStyle = f.dead ? 'rgba(18, 12, 10, 0.5)' : 'rgba(22, 15, 11, 0.82)';
           ctx.strokeStyle = f.dead ? 'rgba(255,255,255,0.12)' : (f.idx === 0 ? '#7bd88f' : f.spec.color);
           ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.roundRect(cx, cy - 24, 46, 54, 12); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(cx, cy - rH / 2 + 3, rW, rH, 11); ctx.fill(); ctx.stroke();
 
           const av = SPRITES[f.spec.id] && SPRITES[f.spec.id].idle;
           if (av && av.complete && av.naturalWidth > 0) {
             if (f.dead) ctx.globalAlpha = 0.28;
-            ctx.drawImage(av, cx + 5, cy - 21, 36, 36);
+            ctx.drawImage(av, cx + (rW - rAv) / 2, cy - rH / 2 + 6, rAv, rAv);
             ctx.globalAlpha = 1;
           }
+          const barW0 = rW - 10;
           ctx.fillStyle = 'rgba(255,255,255,0.14)';
-          ctx.beginPath(); ctx.roundRect(cx + 5, cy + 19, 36, 5, 2.5); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(cx + 5, cy + rH / 2 - 7, barW0, 5, 2.5); ctx.fill();
           if (!f.dead) {
             ctx.fillStyle = f.idx === 0 ? '#7bd88f' : f.spec.color;
-            ctx.beginPath(); ctx.roundRect(cx + 5, cy + 19, 36 * Math.max(0, f.hp / f.maxHp), 5, 2.5); ctx.fill();
+            ctx.beginPath(); ctx.roundRect(cx + 5, cy + rH / 2 - 7, barW0 * Math.max(0, f.hp / f.maxHp), 5, 2.5); ctx.fill();
           } else {
             ctx.font = '900 11px sans-serif'; ctx.fillStyle = '#ff6b6b'; ctx.textAlign = 'center';
-            ctx.fillText('KO', cx + 23, cy + 4);
+            ctx.fillText('KO', cx + rW / 2, cy + 4);
           }
           ctx.restore();
         });
 
-        // Bottom-Center Pro Hero Status Dock
+        // Bottom-Center Pro Hero Status Dock (lifted above touch controls on portrait phones!)
         const me = fighters[0];
         if (me) {
-          const dw = 340, dh = 62;
+          const dw = isPortraitHud ? Math.min(340, VIEW_W - 28) : 340;
+          const dh = isPortraitHud ? 58 : 62;
           const dx = VIEW_W / 2 - dw / 2;
-          const dy = VIEW_H - dh - 14;
+          const dy = isPortraitHud ? Math.max(170, VIEW_H - dh - 315) : (VIEW_H - dh - 14);
           ctx.save();
           ctx.fillStyle = 'rgba(20, 14, 10, 0.84)';
           ctx.strokeStyle = 'rgba(255, 214, 160, 0.44)';
@@ -2692,23 +2763,23 @@
           ctx.beginPath(); ctx.roundRect(dx, dy, dw, dh, 18); ctx.fill(); ctx.stroke();
 
           ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-          ctx.beginPath(); ctx.arc(dx + 34, dy + 31, 24, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(dx + 34, dy + dh / 2, 22, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = me.spec.color; ctx.lineWidth = 2.2; ctx.stroke();
           const meImg = SPRITES[me.spec.id] && SPRITES[me.spec.id].idle;
-          if (meImg && meImg.complete) ctx.drawImage(meImg, dx + 13, dy + 9, 42, 42);
+          if (meImg && meImg.complete) ctx.drawImage(meImg, dx + 14, dy + dh / 2 - 20, 40, 40);
 
           ctx.font = '900 14px "PingFang SC", sans-serif';
           ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
           ctx.fillStyle = '#fff8f0';
-          ctx.fillText(`${me.spec.emoji} ${me.spec.name}`, dx + 68, dy + 19);
+          ctx.fillText(`${me.spec.emoji} ${me.spec.name}`, dx + 68, dy + 18);
 
           ctx.font = '800 12.5px "PingFang SC", sans-serif';
           ctx.textAlign = 'right';
           ctx.fillStyle = '#a8ffbf';
           const shTxt = me.shield > 0 ? ` +${Math.round(me.shield)}🛡` : '';
-          ctx.fillText(`${Math.ceil(me.hp)} / ${me.maxHp}${shTxt}`, dx + dw - 16, dy + 19);
+          ctx.fillText(`${Math.ceil(me.hp)} / ${me.maxHp}${shTxt}`, dx + dw - 16, dy + 18);
 
-          const barX = dx + 68, barY = dy + 33, barW = dw - 84, barH = 14;
+          const barX = dx + 68, barY = dy + 32, barW = dw - 84, barH = 14;
           ctx.fillStyle = 'rgba(255,255,255,0.12)';
           ctx.beginPath(); ctx.roundRect(barX, barY, barW, barH, 7); ctx.fill();
           const dispFrac = Math.max(0, me.displayHp / me.maxHp);
@@ -2731,39 +2802,47 @@
           ctx.restore();
         }
 
-        // Top-Center Glass Match Pill
+        // Top Match Pill (left-aligned on portrait to avoid colliding with top-right tool buttons!)
         const aliveCount = fighters.filter(f => !f.dead).length;
+        const pillW = isPortraitHud ? 256 : 290;
+        const pillH = isPortraitHud ? 36 : 42;
+        const pillX = isPortraitHud ? 12 : (VIEW_W / 2 - pillW / 2);
+        const pillY = 14;
+        const pillMidX = pillX + pillW / 2;
+        const pillMidY = pillY + pillH / 2;
         ctx.fillStyle = 'rgba(22, 15, 11, 0.82)';
         ctx.strokeStyle = 'rgba(255, 214, 160, 0.42)';
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(VIEW_W / 2 - 145, 14, 290, 42, 21); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2); ctx.fill(); ctx.stroke();
 
-        ctx.font = '900 15px "PingFang SC", sans-serif';
+        ctx.font = isPortraitHud ? '900 13.5px "PingFang SC", sans-serif' : '900 15px "PingFang SC", sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = '#ffd166';
         if (config.gameMode === 'siege') {
           const totalC = structures.filter(st => st.kind === 'castle').length;
           const myC = structures.filter(st => st.kind === 'castle' && st.capturedBy === 0).length;
-          ctx.fillText(`城池 ${myC}/${totalC}`, VIEW_W / 2 - 74, 35);
+          ctx.fillText(`城池 ${myC}/${totalC}`, pillMidX - (isPortraitHud ? 74 : 78), pillMidY);
         } else {
-          ctx.fillText(`存活 ${aliveCount}/${fighters.length}`, VIEW_W / 2 - 74, 35);
+          ctx.fillText(`存活 ${aliveCount}/${fighters.length}`, pillMidX - (isPortraitHud ? 74 : 78), pillMidY);
         }
         ctx.fillStyle = '#fff8f0';
         const m = Math.floor(matchTimer / 60), s = Math.floor(matchTimer % 60);
-        ctx.fillText(`${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`, VIEW_W / 2 + 6, 35);
+        ctx.fillText(`${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`, pillMidX + 4, pillMidY);
         ctx.fillStyle = '#7bd88f';
-        ctx.fillText(`淘汰 ${fighters[0].kills}`, VIEW_W / 2 + 86, 35);
+        ctx.fillText(`淘汰 ${fighters[0].kills}`, pillMidX + (isPortraitHud ? 78 : 84), pillMidY);
 
         if (bannerTimer > 0 && bannerText) {
-          ctx.fillStyle = 'rgba(20, 13, 9, 0.8)';
-          ctx.beginPath(); ctx.roundRect(VIEW_W / 2 - 230, VIEW_H / 2 - 60, 460, 110, 22); ctx.fill();
-          ctx.strokeStyle = 'rgba(255, 209, 102, 0.7)'; ctx.lineWidth = 2.6; ctx.stroke();
-          ctx.font = '900 40px "PingFang SC", sans-serif';
+          const bw = Math.min(460, VIEW_W - 28);
+          const bh = isPortraitHud ? 96 : 110;
+          ctx.fillStyle = 'rgba(20, 13, 9, 0.84)';
+          ctx.beginPath(); ctx.roundRect(VIEW_W / 2 - bw / 2, VIEW_H / 2 - bh / 2, bw, bh, 20); ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 209, 102, 0.72)'; ctx.lineWidth = 2.6; ctx.stroke();
+          ctx.font = isPortraitHud ? '900 28px "PingFang SC", sans-serif' : '900 40px "PingFang SC", sans-serif';
           ctx.fillStyle = '#ffd166';
-          ctx.fillText(bannerText, VIEW_W / 2, VIEW_H / 2 - 12);
-          ctx.font = '700 17px "PingFang SC", sans-serif';
+          ctx.fillText(bannerText, VIEW_W / 2, VIEW_H / 2 - (isPortraitHud ? 12 : 14));
+          ctx.font = isPortraitHud ? '700 13.5px "PingFang SC", sans-serif' : '700 17px "PingFang SC", sans-serif';
           ctx.fillStyle = '#fff3e0';
-          ctx.fillText(bannerSub, VIEW_W / 2, VIEW_H / 2 + 28);
+          ctx.fillText(bannerSub, VIEW_W / 2, VIEW_H / 2 + (isPortraitHud ? 22 : 26));
         }
 
         ctx.restore();
@@ -2888,14 +2967,16 @@
             ctx.restore();
           });
         } else {
+          ctx.fillStyle = '#1d3033';
+          ctx.fillRect(camX - 40, camY - 40, VIEW_W + 80, VIEW_H + 80);
           if (ARENA_BG.complete && ARENA_BG.naturalWidth > 0) {
             const sw = ARENA_BG.naturalWidth / ARENA_ZOOM;
             const sh = ARENA_BG.naturalHeight / ARENA_ZOOM;
             const sx0 = (ARENA_BG.naturalWidth - sw) * 0.50;
             const sy0 = (ARENA_BG.naturalHeight - sh) * 0.505;
-            ctx.drawImage(ARENA_BG, sx0, sy0, sw, sh, 0, 0, VIEW_W, VIEW_H);
+            ctx.drawImage(ARENA_BG, sx0, sy0, sw, sh, 0, 0, WORLD_W, WORLD_H);
           } else {
-            ctx.fillStyle = '#2a4547'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+            ctx.fillStyle = '#2a4547'; ctx.fillRect(0, 0, WORLD_W, WORLD_H);
           }
         }
 
@@ -3236,9 +3317,19 @@
 
       function resizeCanvas() {
         const rect = stageWrap.getBoundingClientRect();
+        const rw = Math.max(1, rect.width);
+        const rh = Math.max(1, rect.height);
+        const aspect = rw / rh;
+        if (aspect >= 1) {
+          VIEW_H = 720;
+          VIEW_W = Math.round(Math.max(760, Math.min(1680, 720 * aspect)));
+        } else {
+          VIEW_W = 720;
+          VIEW_H = Math.round(Math.max(760, Math.min(1680, 720 / aspect)));
+        }
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.max(1, Math.round(rect.width * dpr));
-        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+        canvas.width = Math.max(1, Math.round(rw * dpr));
+        canvas.height = Math.max(1, Math.round(rh * dpr));
         ctx.setTransform(canvas.width / VIEW_W, 0, 0, canvas.height / VIEW_H, 0, 0);
         render();
       }
@@ -3604,7 +3695,30 @@
         });
       });
 
+      const btnFullscreen = document.getElementById('btnFullscreen');
+      if (btnFullscreen) {
+        const fsSupported = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+        if (!fsSupported) {
+          btnFullscreen.style.display = 'none';
+        } else {
+          btnFullscreen.addEventListener('click', () => {
+            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+            if (!fsEl) {
+              const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+              if (req) req.call(document.documentElement).catch?.(() => {});
+            } else {
+              const ex = document.exitFullscreen || document.webkitExitFullscreen;
+              if (ex) ex.call(document).catch?.(() => {});
+            }
+          });
+          document.addEventListener('fullscreenchange', () => {
+            btnFullscreen.textContent = document.fullscreenElement ? '🗗 退出' : '⛶ 全屏';
+            setTimeout(resizeCanvas, 80);
+          });
+        }
+      }
       window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 150));
 
       window.onload = () => {
         initPetals();
