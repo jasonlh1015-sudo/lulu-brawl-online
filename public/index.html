@@ -1015,10 +1015,10 @@
         { x: 2705, y: 1438, rx: 232, ry: 188 }  // Bottom-Right castle bastion
       ];
       const SIEGE_ROADS = [
-        { x1: 495,  y1: 388,  x2: 1600, y2: 900, r: 106 },
-        { x1: 2705, y1: 388,  x2: 1600, y2: 900, r: 106 },
-        { x1: 495,  y1: 1438, x2: 1600, y2: 900, r: 106 },
-        { x1: 2705, y1: 1438, x2: 1600, y2: 900, r: 106 }
+        { x1: 495,  y1: 388,  x2: 1600, y2: 900, r: 86 },
+        { x1: 2705, y1: 388,  x2: 1600, y2: 900, r: 86 },
+        { x1: 495,  y1: 1438, x2: 1600, y2: 900, r: 86 },
+        { x1: 2705, y1: 1438, x2: 1600, y2: 900, r: 86 }
       ];
 
       function isPointPlayable(x, y) {
@@ -1751,16 +1751,47 @@
           hard:   { think: 0.58, aggro: 0.68, spdMult: 0.90 }
         }[config.diff];
 
+        function steerSafeAngle(f, desiredAng) {
+          const probe = 36;
+          const ok = (a) => {
+            const px = f.x + Math.cos(a) * probe, py = f.y + Math.sin(a) * probe;
+            return isPointPlayable(px, py) && !isBlockedByStructure(px, py);
+          };
+          if (ok(desiredAng)) return desiredAng;
+          const offs = [0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8, -1.8, Math.PI];
+          for (const o of offs) {
+            if (ok(desiredAng + o)) return desiredAng + o;
+          }
+          // Fallback: pull gently toward central plaza so AI can never stay pinned on a wall
+          return config.gameMode === 'siege' ? Math.atan2(900 - f.y, 1600 - f.x) : Math.atan2(ARENA_CY - f.y, ARENA_CX - f.x);
+        }
+
+        function getSiegeRouteAngle(f, tx, ty) {
+          const dLine = dist(f.x, f.y, tx, ty);
+          const direct = Math.atan2(ty - f.y, tx - f.x);
+          if (config.gameMode !== 'siege') return steerSafeAngle(f, direct);
+          // If straight line hits off-road wall, route cleanly through the central stone plaza (1600, 900)
+          if (dLine > 140 && raycastToWall(f.x, f.y, direct, Math.min(dLine, 520)).hitWall) {
+            const toCenter = Math.atan2(900 - f.y, 1600 - f.x);
+            return steerSafeAngle(f, toCenter);
+          }
+          return steerSafeAngle(f, direct);
+        }
+
         let target = findNearestEnemy(ai);
         if (config.gameMode === 'siege') {
           const myCastle = structures.find(st => st.kind === 'castle' && st.owner === ai.idx && st.hp > 0);
           if (myCastle && ai.hp < ai.maxHp * 0.34) {
             const hcD = dist(ai.x, ai.y, myCastle.x, myCastle.y);
-            if (hcD > 55) {
-              const ha = Math.atan2(myCastle.y - ai.y, myCastle.x - ai.x);
-              ai.x += Math.cos(ha) * ai.spec.speed * 0.82 * dt;
-              ai.y += Math.sin(ha) * ai.spec.speed * 0.82 * dt;
-              ai.facing = Math.cos(ha) >= 0 ? 1 : -1;
+            // Only retreat if outside own castle heal aura (135px; castle body minR is 78px so never rams wall!)
+            if (hcD > 135) {
+              const ha = getSiegeRouteAngle(ai, myCastle.x, myCastle.y);
+              if (ai.dashTimer <= 0) {
+                ai.x += Math.cos(ha) * ai.spec.speed * 0.82 * dt;
+                ai.y += Math.sin(ha) * ai.spec.speed * 0.82 * dt;
+                ai.moveAngle = ha;
+                ai.facing = Math.cos(ha) >= 0 ? 1 : -1;
+              }
               return;
             }
           }
@@ -1780,20 +1811,18 @@
         const spd = ai.spec.speed * diffCfg.spdMult * (ai.hasteTimer > 0 ? 1.22 : 1) * (ai.slowTimer > 0 ? 0.72 : 1);
 
         let moveAng = ang;
-        if (config.gameMode === 'siege' && d > 220) {
-          // Check midpoint along straight line; if off-road, route smoothly via the central stone plaza!
-          const midX = (ai.x + target.x) * 0.5, midY = (ai.y + target.y) * 0.5;
-          if (!isWalkableSiege(midX, midY)) {
-            moveAng = Math.atan2(900 - ai.y, 1600 - ai.x);
-          }
+        if (config.gameMode === 'siege' && d > 190) {
+          moveAng = getSiegeRouteAngle(ai, target.x, target.y);
         } else {
           if (d < ideal - 50) moveAng = ang + Math.PI + ai.aiStrafeDir * 0.55;
           else if (Math.abs(d - ideal) <= 55) moveAng = ang + ai.aiStrafeDir * Math.PI * 0.48;
+          moveAng = steerSafeAngle(ai, moveAng);
         }
 
         if (ai.dashTimer <= 0) {
           ai.x += Math.cos(moveAng) * spd * dt;
           ai.y += Math.sin(moveAng) * spd * dt;
+          ai.moveAngle = moveAng;
           ai.facing = target.x >= ai.x ? 1 : -1;
         }
 
