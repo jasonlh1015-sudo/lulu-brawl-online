@@ -135,40 +135,92 @@
 
     .hud-controls.hidden { display: none; }
 
-    .dpad-cluster {
+    /* Honor of Kings-style 360° Analog Virtual Joystick */
+    .joystick-zone {
       pointer-events: auto;
-      display: grid;
-      grid-template-columns: repeat(3, 42px);
-      grid-template-rows: repeat(2, 42px);
-      gap: 5px;
-      background: rgba(22, 15, 11, 0.52);
-      padding: 7px;
-      border-radius: 18px;
-      border: 1px solid rgba(255, 224, 189, 0.16);
-      backdrop-filter: blur(6px);
-    }
-
-    .dpad-btn {
-      width: 42px; height: 42px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 224, 189, 0.25);
-      background: linear-gradient(180deg, rgba(78, 58, 46, 0.9), rgba(45, 33, 26, 0.92));
-      color: var(--text);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 900;
-      cursor: pointer;
+      position: relative;
+      width: 144px;
+      height: 144px;
       display: grid;
       place-items: center;
-      box-shadow: 0 3px 0 rgba(15, 10, 8, 0.85);
       touch-action: none;
+      cursor: grab;
     }
 
-    .dpad-btn:active, .dpad-btn.pressed { transform: translateY(2px); background: #6b4e3c; }
-    .dpad-up { grid-column: 2; grid-row: 1; }
-    .dpad-left { grid-column: 1; grid-row: 2; }
-    .dpad-down { grid-column: 2; grid-row: 2; }
-    .dpad-right { grid-column: 3; grid-row: 2; }
+    .joystick-zone.active { cursor: grabbing; }
+
+    .joy-base {
+      position: relative;
+      width: 124px;
+      height: 124px;
+      border-radius: 50%;
+      background: radial-gradient(circle at center, rgba(28, 20, 15, 0.38) 0%, rgba(18, 12, 9, 0.66) 72%, rgba(255, 209, 102, 0.16) 100%);
+      border: 2px solid rgba(255, 224, 189, 0.30);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44), inset 0 0 18px rgba(255, 209, 102, 0.08);
+      backdrop-filter: blur(6px);
+      display: grid;
+      place-items: center;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .joystick-zone.active .joy-base {
+      border-color: rgba(255, 209, 102, 0.72);
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5), inset 0 0 22px rgba(255, 168, 76, 0.2);
+    }
+
+    .joy-ring-inner {
+      position: absolute;
+      inset: 16px;
+      border-radius: 50%;
+      border: 1px dashed rgba(255, 224, 189, 0.22);
+      pointer-events: none;
+    }
+
+    .joy-dir-indicator {
+      position: absolute;
+      inset: -3px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      border-top-color: #ffd166;
+      opacity: 0;
+      pointer-events: none;
+      filter: drop-shadow(0 0 6px rgba(255, 209, 102, 0.9));
+      transition: opacity 0.1s ease;
+    }
+
+    .joystick-zone.active .joy-dir-indicator { opacity: 1; }
+
+    .joy-arrows {
+      position: absolute;
+      inset: 8px;
+      pointer-events: none;
+      color: rgba(255, 224, 189, 0.32);
+      font-size: 9px;
+      font-weight: 900;
+    }
+    .joy-arrows span { position: absolute; }
+    .joy-arrows .ja-n { top: 0; left: 50%; transform: translateX(-50%); }
+    .joy-arrows .ja-s { bottom: 0; left: 50%; transform: translateX(-50%); }
+    .joy-arrows .ja-w { left: 2px; top: 50%; transform: translateY(-50%); }
+    .joy-arrows .ja-e { right: 2px; top: 50%; transform: translateY(-50%); }
+
+    .joy-knob {
+      position: relative;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fff6e8 0%, #f5cfa0 28%, #c9864c 72%, #6e3d1e 100%);
+      border: 2.5px solid rgba(255, 245, 228, 0.85);
+      box-shadow: 0 5px 14px rgba(0, 0, 0, 0.55), inset 0 2px 5px rgba(255, 255, 255, 0.65);
+      pointer-events: none;
+      transform: translate3d(0, 0, 0);
+      transition: transform 0.08s ease-out, box-shadow 0.12s ease;
+    }
+
+    .joystick-zone.active .joy-knob {
+      transition: none;
+      box-shadow: 0 4px 16px rgba(255, 168, 76, 0.65), inset 0 2px 6px rgba(255, 255, 255, 0.85);
+    }
 
     /* Circular Pro-Grade Skill Buttons (Honor of Kings / Brawl Stars style) */
     .skills-arc {
@@ -557,7 +609,7 @@
     @media (max-width: 760px) {
       .hero-grid { grid-template-columns: repeat(2, 1fr); }
       .skill-strip { grid-template-columns: 1fr; }
-      .dpad-cluster { transform: scale(0.86); transform-origin: bottom left; }
+      .joystick-zone { transform: scale(0.86); transform-origin: bottom left; }
       .skills-arc { transform: scale(0.84); transform-origin: bottom right; }
     }
   </style>
@@ -579,11 +631,18 @@
 
       <!-- In-Game Floating Pro Arcade Controls -->
       <div class="hud-controls hidden" id="hudControls">
-        <div class="dpad-cluster" aria-label="方向控制">
-          <button type="button" class="dpad-btn dpad-up" data-dir="up">▲</button>
-          <button type="button" class="dpad-btn dpad-left" data-dir="left">◀</button>
-          <button type="button" class="dpad-btn dpad-down" data-dir="down">▼</button>
-          <button type="button" class="dpad-btn dpad-right" data-dir="right">▶</button>
+        <div class="joystick-zone" id="joystickZone" aria-label="王者荣耀风格360度虚拟摇杆">
+          <div class="joy-base" id="joyBase">
+            <div class="joy-ring-inner"></div>
+            <div class="joy-dir-indicator" id="joyDirArc"></div>
+            <div class="joy-arrows" aria-hidden="true">
+              <span class="ja-n">▲</span>
+              <span class="ja-s">▼</span>
+              <span class="ja-w">◀</span>
+              <span class="ja-e">▶</span>
+            </div>
+            <div class="joy-knob" id="joyKnob"></div>
+          </div>
         </div>
 
         <div class="skills-arc" aria-label="专属三技能">
@@ -941,7 +1000,7 @@
       let petals = [];
 
       const keys = Object.create(null);
-      const virtualDir = { left: false, right: false, up: false, down: false };
+      const joyVec = { active: false, x: 0, y: 0, pointerId: null };
       let mouseWorld = null;
       let nextCastId = 1;
 
@@ -1457,11 +1516,14 @@
         if (f.remoteAim !== undefined && f.remoteAim !== null) return f.remoteAim;
         if (!f.isAI) {
           let mx = 0, my = 0;
-          if (keys['KeyA'] || keys['ArrowLeft'] || virtualDir.left) mx -= 1;
-          if (keys['KeyD'] || keys['ArrowRight'] || virtualDir.right) mx += 1;
-          if (keys['KeyW'] || keys['ArrowUp'] || virtualDir.up) my -= 1;
-          if (keys['KeyS'] || keys['ArrowDown'] || virtualDir.down) my += 1;
-          if (mx !== 0 || my !== 0) {
+          if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+          if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+          if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+          if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+          if (mx === 0 && my === 0 && joyVec.active) {
+            mx = joyVec.x; my = joyVec.y;
+          }
+          if (Math.hypot(mx, my) > 0.12) {
             f.moveAngle = Math.atan2(my, mx);
           }
           return f.moveAngle !== undefined ? f.moveAngle : (f.facing >= 0 ? 0 : Math.PI);
@@ -1492,10 +1554,12 @@
           hero: config.hero,
           skill: skillSlot,
           input: {
-            up: !!(keys['KeyW'] || keys['ArrowUp'] || virtualDir.up),
-            down: !!(keys['KeyS'] || keys['ArrowDown'] || virtualDir.down),
-            left: !!(keys['KeyA'] || keys['ArrowLeft'] || virtualDir.left),
-            right: !!(keys['KeyD'] || keys['ArrowRight'] || virtualDir.right),
+            up: !!(keys['KeyW'] || keys['ArrowUp'] || (joyVec.active && joyVec.y < -0.25)),
+            down: !!(keys['KeyS'] || keys['ArrowDown'] || (joyVec.active && joyVec.y > 0.25)),
+            left: !!(keys['KeyA'] || keys['ArrowLeft'] || (joyVec.active && joyVec.x < -0.25)),
+            right: !!(keys['KeyD'] || keys['ArrowRight'] || (joyVec.active && joyVec.x > 0.25)),
+            jx: joyVec.active ? Number(joyVec.x.toFixed(3)) : 0,
+            jy: joyVec.active ? Number(joyVec.y.toFixed(3)) : 0,
             aim: getAimAngle(me)
           }
         });
@@ -1934,8 +1998,8 @@
           } else if (f.isRemoteHuman) {
             const inp = remoteInputs[f.spec.id];
             if (inp && f.dashTimer <= 0 && f.stunTimer <= 0) {
-              let mx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-              let my = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
+              let mx = (inp.jx || inp.jy) ? (inp.jx || 0) : ((inp.right ? 1 : 0) - (inp.left ? 1 : 0));
+              let my = (inp.jx || inp.jy) ? (inp.jy || 0) : ((inp.down ? 1 : 0) - (inp.up ? 1 : 0));
               const mag = Math.hypot(mx, my);
               if (mag > 0) {
                 const spd = f.spec.speed * (f.hasteTimer > 0 ? 1.32 : 1) * (f.slowTimer > 0 ? 0.68 : 1);
@@ -1950,17 +2014,25 @@
             updateAI(f, dt);
           } else if (f.stunTimer <= 0) {
             let mx = 0, my = 0;
-            if (keys['KeyA'] || keys['ArrowLeft'] || virtualDir.left) mx -= 1;
-            if (keys['KeyD'] || keys['ArrowRight'] || virtualDir.right) mx += 1;
-            if (keys['KeyW'] || keys['ArrowUp'] || virtualDir.up) my -= 1;
-            if (keys['KeyS'] || keys['ArrowDown'] || virtualDir.down) my += 1;
-            if (mx !== 0 || my !== 0) {
-              const len = Math.hypot(mx, my);
-              const spd = f.spec.speed * (f.hasteTimer > 0 ? 1.28 : 1) * (f.slowTimer > 0 ? 0.72 : 1);
+            if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+            if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+            if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+            let analogScale = 1;
+            if (mx === 0 && my === 0 && joyVec.active) {
+              const jMag = Math.hypot(joyVec.x, joyVec.y);
+              if (jMag > 0.12) {
+                mx = joyVec.x; my = joyVec.y;
+                analogScale = Math.min(1, Math.max(0.45, jMag));
+              }
+            }
+            const len = Math.hypot(mx, my);
+            if (len > 0.001) {
+              const spd = f.spec.speed * analogScale * (f.hasteTimer > 0 ? 1.28 : 1) * (f.slowTimer > 0 ? 0.72 : 1);
               f.x += (mx / len) * spd * dt;
               f.y += (my / len) * spd * dt;
               f.moveAngle = Math.atan2(my, mx);
-              if (mx !== 0) f.facing = mx > 0 ? 1 : -1;
+              if (Math.abs(mx) > 0.08) f.facing = mx > 0 ? 1 : -1;
             }
           }
           // Solid Castle & Defense Tower body collision (heroes cannot walk inside stone buildings!)
@@ -3418,9 +3490,20 @@
         if (e.code === 'Escape') togglePause();
       });
       window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+      function resetJoystick() {
+        joyVec.active = false;
+        joyVec.x = 0;
+        joyVec.y = 0;
+        joyVec.pointerId = null;
+        const jz = document.getElementById('joystickZone');
+        const jk = document.getElementById('joyKnob');
+        if (jz) jz.classList.remove('active');
+        if (jk) jk.style.transform = 'translate3d(0px, 0px, 0px)';
+      }
+
       window.addEventListener('blur', () => {
         Object.keys(keys).forEach(k => { keys[k] = false; });
-        Object.keys(virtualDir).forEach(k => { virtualDir[k] = false; });
+        resetJoystick();
       });
 
       canvas.addEventListener('pointermove', (e) => {
@@ -3431,15 +3514,57 @@
         };
       });
 
-      document.querySelectorAll('.dpad-btn[data-dir]').forEach(btn => {
-        const dir = btn.dataset.dir;
-        const on = (e) => { e.preventDefault(); ensureAudio(); virtualDir[dir] = true; btn.classList.add('pressed'); };
-        const off = (e) => { e.preventDefault(); virtualDir[dir] = false; btn.classList.remove('pressed'); };
-        btn.addEventListener('pointerdown', on);
-        btn.addEventListener('pointerup', off);
-        btn.addEventListener('pointerleave', off);
-        btn.addEventListener('pointercancel', off);
-      });
+      const joystickZone = document.getElementById('joystickZone');
+      const joyBase = document.getElementById('joyBase');
+      const joyKnob = document.getElementById('joyKnob');
+      const joyDirArc = document.getElementById('joyDirArc');
+      const JOY_MAX_R = 44;
+
+      function updateJoystickFromClient(clientX, clientY) {
+        const rect = joyBase.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = clientX - cx;
+        const dy = clientY - cy;
+        const distPx = Math.hypot(dx, dy);
+        const clamped = Math.min(distPx, JOY_MAX_R);
+        const ang = Math.atan2(dy, dx);
+        const kx = distPx > 0.5 ? Math.cos(ang) * clamped : 0;
+        const ky = distPx > 0.5 ? Math.sin(ang) * clamped : 0;
+        joyKnob.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0px)`;
+        joyVec.x = kx / JOY_MAX_R;
+        joyVec.y = ky / JOY_MAX_R;
+        if (distPx > 6 && joyDirArc) {
+          const deg = (ang * 180) / Math.PI + 90;
+          joyDirArc.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+        }
+      }
+
+      if (joystickZone && joyBase && joyKnob) {
+        joystickZone.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          ensureAudio();
+          if (joyVec.pointerId !== null) return;
+          joyVec.pointerId = e.pointerId;
+          joyVec.active = true;
+          joystickZone.classList.add('active');
+          try { joystickZone.setPointerCapture(e.pointerId); } catch (_) {}
+          updateJoystickFromClient(e.clientX, e.clientY);
+        });
+        joystickZone.addEventListener('pointermove', (e) => {
+          if (!joyVec.active || e.pointerId !== joyVec.pointerId) return;
+          e.preventDefault();
+          updateJoystickFromClient(e.clientX, e.clientY);
+        });
+        const endJoy = (e) => {
+          if (e.pointerId !== joyVec.pointerId) return;
+          e.preventDefault();
+          try { joystickZone.releasePointerCapture(e.pointerId); } catch (_) {}
+          resetJoystick();
+        };
+        joystickZone.addEventListener('pointerup', endJoy);
+        joystickZone.addEventListener('pointercancel', endJoy);
+      }
 
       document.querySelectorAll('.skill-orb[data-skill]').forEach(btn => {
         const sk = btn.dataset.skill;
