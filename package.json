@@ -1,0 +1,12 @@
+{
+  "name": "lulu-brawl-online",
+  "version": "1.0.0",
+  "description": "萌物温泉大乱斗 - 公网真人联机 + IP唯一选角服务器",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
